@@ -4,5 +4,13 @@
   "extends": [
     "config:recommended"
   ],
-  "platformAutomerge": false
+  "platformAutomerge": false,
+  "packageRules": [
+    {
+      "description": "Keep the working bincode 1.x API; bincode 3.0.0 is a compile_error stub",
+      "matchManagers": ["cargo"],
+      "matchPackageNames": ["bincode"],
+      "allowedVersions": "<2"
+    }
+  ]
 }
