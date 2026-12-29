@@ -8,22 +8,51 @@ use std::ptr::{self, NonNull};
 
 impl<V> Drop for Map<V> {
     fn drop(&mut self) {
+        let mut guard = DropGuard {
+            map: self,
+            #[cfg(debug_assertions)]
+            index: 0,
+        };
+        guard.drop_remaining();
+    }
+}
+
+struct DropGuard<'a, V> {
+    map: &'a mut Map<V>,
+    #[cfg(debug_assertions)]
+    index: usize,
+}
+
+impl<V> DropGuard<'_, V> {
+    // Advance before calling user code so unwinding resumes at the next slot.
+    fn drop_remaining(&mut self) {
         #[cfg(debug_assertions)]
-        if self.initialized {
-            unsafe { self.drop_all_initialized_nodes() };
-        } else {
-            unsafe { self.drop_used_nodes() };
-        }
-
-        #[cfg(not(debug_assertions))]
-        unsafe {
-            self.drop_used_nodes();
-        }
-
-        if self.layout.size() != 0 {
-            unsafe {
-                dealloc(self.head.cast(), self.layout);
+        if self.map.initialized {
+            // Scan all initialized slots regardless of list integrity.
+            while self.index < self.map.capacity() {
+                // SAFETY: Every slot is initialized and the index is in bounds.
+                let node = unsafe { &mut *self.map.head.add(self.index) };
+                self.index += 1;
+                drop(node.take_value());
             }
+            return;
+        }
+
+        while self.map.first_used.is_def() {
+            // SAFETY: Even during partial initialization only written nodes are linked.
+            let node = unsafe { &mut *self.map.head.add(self.map.first_used.get()) };
+            self.map.first_used = node.get_next();
+            drop(node.take_value());
+        }
+    }
+}
+
+impl<V> Drop for DropGuard<'_, V> {
+    fn drop(&mut self) {
+        self.drop_remaining();
+        if self.map.layout.size() != 0 {
+            // SAFETY: The guard alone frees the buffer with its original layout.
+            unsafe { dealloc(self.map.head.cast(), self.map.layout) };
         }
     }
 }
@@ -174,43 +203,6 @@ impl<V: Clone> Map<V> {
             }
             previous_used = NodeId::new(index);
             self.len = index + 1;
-        }
-    }
-}
-
-impl<V> Map<V> {
-    /// Drop values reachable through the used-list only.
-    ///
-    /// # Safety
-    ///
-    /// `self.head` must point to a valid array of `Node<V>` of size `capacity()`.
-    #[inline]
-    unsafe fn drop_used_nodes(&mut self) {
-        let mut current = self.first_used;
-        while current.is_def() {
-            let node = unsafe { &mut *self.head.add(current.get()) };
-            if let Some(value) = node.take_value() {
-                drop(value);
-            }
-            current = node.get_next();
-        }
-    }
-
-    /// Drop all values in initialized slots regardless of list integrity.
-    ///
-    /// Enabled only in debug builds to detect leaks when invariants are violated.
-    ///
-    /// # Safety
-    ///
-    /// `self.head` must point to a valid array of `Node<V>` of size `capacity()`.
-    #[cfg(debug_assertions)]
-    #[inline]
-    unsafe fn drop_all_initialized_nodes(&mut self) {
-        for index in 0..self.capacity() {
-            let node = unsafe { &mut *self.head.add(index) };
-            if let Some(value) = node.take_value() {
-                drop(value);
-            }
         }
     }
 }
