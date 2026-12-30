@@ -121,12 +121,35 @@ impl<V> Map<V> {
     ///
     /// The keys are not mutable, only the values, for obvious reasons.
     ///
+    /// The iterator requires an exclusive borrow of the map. A live shared
+    /// reference cannot coexist with a mutable reference from the iterator:
+    ///
+    /// ```compile_fail,E0502
+    /// use emap::Map;
+    /// let mut m = Map::with_capacity_none(1);
+    /// m.insert(0, 10);
+    /// let shared = m.get(0).unwrap();
+    /// let (_, value) = m.iter_mut().next().unwrap();
+    /// assert_eq!(*shared, *value);
+    /// ```
+    ///
+    /// Nor can two different mutable iterators borrow the same map:
+    ///
+    /// ```compile_fail,E0499
+    /// use emap::Map;
+    /// let mut m = Map::with_capacity_none(1);
+    /// m.insert(0, 10);
+    /// let (_, first) = m.iter_mut().next().unwrap();
+    /// let (_, second) = m.iter_mut().next().unwrap();
+    /// assert_eq!(*first, *second);
+    /// ```
+    ///
     /// # Panics
     ///
     /// It may panic in debug mode, if the [`Map`] is not initialized.
     #[inline]
     #[must_use]
-    pub const fn iter_mut(&self) -> IterMut<'_, V> {
+    pub const fn iter_mut(&mut self) -> IterMut<'_, V> {
         #[cfg(debug_assertions)]
         assert!(self.initialized, "Can't iter_mut() non-initialized Map");
         IterMut {
@@ -218,7 +241,8 @@ fn iterate_and_mutate() {
     m.insert(0, 16);
     m.insert(1, 32);
     m.insert(2, 64);
-    for (_, v) in m.iter_mut() {
+    let iter = m.iter_mut();
+    for (_, v) in iter {
         *v += 1;
     }
     let mut sum = 0;
@@ -226,6 +250,23 @@ fn iterate_and_mutate() {
         sum += v;
     }
     assert_eq!(115, sum);
+}
+
+#[test]
+fn mutates_two_distinct_values_from_one_iterator() {
+    let mut m: Map<u64> = Map::with_capacity_none(2);
+    m.insert(0, 16);
+    m.insert(1, 32);
+    let mut iter = m.iter_mut();
+    let (first_key, first) = iter.next().unwrap();
+    let (second_key, second) = iter.next().unwrap();
+    assert_ne!(first_key, second_key);
+    *first += 10;
+    *second += 20;
+    let first_expected = *first;
+    let second_expected = *second;
+    assert_eq!(first_expected, *m.get(first_key).unwrap());
+    assert_eq!(second_expected, *m.get(second_key).unwrap());
 }
 
 #[cfg(test)]
@@ -285,7 +326,8 @@ fn mutates_values_that_are_not_cloneable() {
     let mut m: Map<NoClone> = Map::with_capacity_none(4);
     m.insert(0, NoClone { id: 1 });
     m.insert(1, NoClone { id: 3 });
-    for (k, v) in m.iter_mut() {
+    let iter = m.iter_mut();
+    for (k, v) in iter {
         v.id += k;
     }
     assert_eq!(1, m.get(0).unwrap().id);
