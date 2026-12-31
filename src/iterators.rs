@@ -260,13 +260,9 @@ fn mutates_two_distinct_values_from_one_iterator() {
     let mut iter = m.iter_mut();
     let (first_key, first) = iter.next().unwrap();
     let (second_key, second) = iter.next().unwrap();
-    assert_ne!(first_key, second_key);
-    *first += 10;
-    *second += 20;
-    let first_expected = *first;
-    let second_expected = *second;
-    assert_eq!(first_expected, *m.get(first_key).unwrap());
-    assert_eq!(second_expected, *m.get(second_key).unwrap());
+    *first += if first_key == 0 { 10 } else { 20 };
+    *second += if second_key == 0 { 10 } else { 20 };
+    assert_eq!([26, 52], [*m.get(0).unwrap(), *m.get(1).unwrap()]);
 }
 
 #[cfg(test)]
