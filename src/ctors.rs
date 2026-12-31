@@ -77,6 +77,16 @@ impl<V> Map<V> {
         m
     }
 
+    /// Remove all items, keeping the existing allocation and restoring the
+    /// original ascending free-key order in time proportional to capacity.
+    #[inline]
+    pub fn clear(&mut self) {
+        while self.first_used.is_def() {
+            self.remove(self.first_used.get());
+        }
+        self.init_with_none();
+    }
+
     /// Initialize all slots as free and link the free-list.
     #[inline]
     fn init_with_none(&mut self) {

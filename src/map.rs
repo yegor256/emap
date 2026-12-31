@@ -218,14 +218,6 @@ impl<V> Map<V> {
         unsafe { &mut *(self.head.add(k)) }.get_mut()
     }
 
-    /// Remove all items from it, but keep the space intact for future use.
-    #[inline]
-    pub fn clear(&mut self) {
-        while self.first_used.is_def() {
-            self.remove(self.first_used.get());
-        }
-    }
-
     /// Retains only the elements specified by the predicate.
     ///
     /// # Panics
