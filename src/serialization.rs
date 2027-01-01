@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use std::fmt::Formatter;
 use std::marker::PhantomData;
 
-impl<V: Clone + Serialize> Serialize for Map<V> {
+impl<V: Serialize> Serialize for Map<V> {
     fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
     where
         S: Serializer,
